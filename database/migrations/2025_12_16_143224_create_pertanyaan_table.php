@@ -10,7 +10,6 @@ return new class extends Migration {
         Schema::create('pertanyaan', function (Blueprint $table) {
             $table->id('id_pertanyaan');
             $table->text('pertanyaan');
-            $table->string('kebutuhan');
             $table->timestamps();
         });
     }

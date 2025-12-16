@@ -3,7 +3,7 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB; // ⬅️ INI WAJIB
+use Illuminate\Support\Facades\DB;
 
 class KategoriSeeder extends Seeder
 {

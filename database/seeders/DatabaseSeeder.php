@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB; // ⬅️ INI WAJIB
 
 class DatabaseSeeder extends Seeder
 {
@@ -12,6 +11,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             KategoriSeeder::class,
             PertanyaanSeeder::class,
+            KebutuhanSeeder::class, // ⬅️ WAJIB
             LaptopSeeder::class,
         ]);
     }
