@@ -7,32 +7,18 @@ use Illuminate\Database\Eloquent\Model;
 
 class Kategori extends Model
 {
-    use HasFactory;
-
     protected $table = 'kategori';
+    protected $primaryKey = 'id_kategori';
 
-    protected $fillable = [
-        'nama',
-        'slug',
-    ];
+    protected $fillable = ['nama'];
 
-
-    public function pertanyaan()
+    public function kebutuhan()
     {
-        return $this->belongsToMany(Pertanyaan::class, 'pertanyaan_kategori', 'kategori_id', 'pertanyaan_id')
-                    ->withPivot('cf_pakar')
-                    ->withTimestamps();
+        return $this->hasMany(Kebutuhan::class, 'id_kategori', 'id_kategori');
     }
 
-
-    public function aturanKategori()
+    public function hasil()
     {
-        return $this->hasMany(AturanKategori::class, 'kategori_id');
-    }
-
-
-    public function konsultasiHasil()
-    {
-        return $this->hasMany(Konsultasi::class, 'kategori_hasil_id');
+        return $this->hasMany(Hasil::class, 'id_kategori', 'id_kategori');
     }
 }

@@ -10,16 +10,15 @@ class Laptop extends Model
     use HasFactory;
 
     protected $table = 'laptop';
+    protected $primaryKey = 'id_laptop';
 
     protected $fillable = [
-        'merek',
-        'model',
+        'nama',
+        'kecepatan_ram',
+        'kecepatan_cpu',
+        'kecepatan_vga',
+        'kapasitas_memori',
+        'baterai',
         'harga',
-        'cpu_merek',
-        'cpu_tier',
-        'ram',
-        'penyimpanan_jenis',
-        'penyimpanan_kapasitas',
-        'gpu_jenis',
     ];
 }

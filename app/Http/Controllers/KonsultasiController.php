@@ -2,203 +2,126 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Jawaban;
 use App\Models\Kategori;
-use App\Models\Konsultasi;
-use App\Models\Laptop;
 use App\Models\Pertanyaan;
-use App\Models\AturanKategori;
+use App\Models\Kebutuhan;
+use App\Models\Hasil;
+use App\Models\Nilai;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class KonsultasiController extends Controller
 {
+    /* ================= FORM ================= */
     public function form()
     {
         $pertanyaan = Pertanyaan::all();
         return view('konsultasi.form', compact('pertanyaan'));
     }
 
+    /* ================= SUBMIT ================= */
     public function submit(Request $request)
     {
         $request->validate([
-            'nama_pengguna' => 'nullable|string|max:255',
-            'jawaban' => 'required|array',
+            'jawaban'   => 'required|array',
+            'jawaban.*' => 'required|string',
         ]);
 
-        $konsultasi = Konsultasi::create([
-            'nama_pengguna' => $request->input('nama_pengguna'),
-        ]);
-
-        foreach ($request->input('jawaban') as $pertanyaanId => $pilihan) {
-            $cfUser = $this->mapPilihanKeCf($pilihan);
-
-            Jawaban::create([
-                'konsultasi_id' => $konsultasi->id,
-                'pertanyaan_id' => $pertanyaanId,
-                'pilihan' => $pilihan,
-                'cf_user' => $cfUser,
-            ]);
-        }
-
-        $konsultasi->load('jawaban.pertanyaan');
-
-        $cfKategori = $this->hitungCfKategori($konsultasi);
-
-        arsort($cfKategori);
-        $kategoriHasilId = array_key_first($cfKategori);
-        $cfHasil = $cfKategori[$kategoriHasilId];
-
-        $konsultasi->update([
-            'kategori_hasil_id' => $kategoriHasilId,
-            'cf_hasil' => $cfHasil,
-        ]);
-
-        return redirect()->route('konsultasi.hasil', $konsultasi->id);
-    }
-
-    public function hasil(Konsultasi $konsultasi)
-    {
-        $konsultasi->load('kategoriHasil');
-
-        if (!$konsultasi->kategori_hasil_id) {
-            abort(404);
-        }
-
-        $skorLaptop = $this->hitungCfLaptop($konsultasi->kategori_hasil_id);
-
-        $laptops = Laptop::whereIn('id', array_keys($skorLaptop))->get()
-            ->sortByDesc(function ($laptop) use ($skorLaptop) {
-                return $skorLaptop[$laptop->id];
-            });
-
-
-        return view('konsultasi.hasil', [
-            'konsultasi' => $konsultasi,
-            'laptops' => $laptops,
-            'skorLaptop' => $skorLaptop,
-        ]);
-    }
-
-    protected function mapPilihanKeCf(string $pilihan): float
-    {
-        return match ($pilihan) {
-            'sts' => 0.0,
-            'ts' => 0.25,
-            'r' => 0.5,
-            's' => 0.75,
-            'ss' => 1.0,
-            default => 0.0,
-        };
-    }
-
-    protected function gabungCf(float $cf1, float $cf2): float
-    {
-        return $cf1 + $cf2 * (1 - $cf1);
-    }
-
-    protected function hitungCfKategori(Konsultasi $konsultasi): array
-    {
         $kategoriList = Kategori::all();
-        $hasil = [];
+        $cfKategori = [];
 
         foreach ($kategoriList as $kategori) {
             $cfList = [];
 
-            foreach ($konsultasi->jawaban as $jawaban) {
-                $pertanyaan = $jawaban->pertanyaan;
+            foreach ($request->jawaban as $idPertanyaan => $pilihan) {
 
-                $relasi = $pertanyaan->kategori()
-                    ->where('kategori_id', $kategori->id)
+                $rule = Kebutuhan::where('id_pertanyaan', $idPertanyaan)
+                    ->where('id_kategori', $kategori->id_kategori)
                     ->first();
 
-                if (!$relasi) {
-                    continue;
-                }
+                if (!$rule) continue;
 
-                $cfPakar = (float) $relasi->pivot->cf_pakar;
-                $cfUser = (float) $jawaban->cf_user;
+                $cfUser  = $this->mapPilihanKeCf($pilihan);
+                $cfPakar = $rule->nilaicf;
+                $cfHasil = $cfUser * $cfPakar;
 
-                $cfEvidence = $cfUser * $cfPakar;
-
-                if ($cfEvidence > 0) {
-                    $cfList[] = $cfEvidence;
+                if ($cfHasil > 0) {
+                    $cfList[] = $cfHasil;
                 }
             }
 
             if (empty($cfList)) {
-                $hasil[$kategori->id] = 0.0;
+                $cfKategori[$kategori->id_kategori] = 0;
                 continue;
             }
 
             $cfGabung = array_shift($cfList);
-
             foreach ($cfList as $cf) {
                 $cfGabung = $this->gabungCf($cfGabung, $cf);
             }
 
-            $hasil[$kategori->id] = $cfGabung;
+            $cfKategori[$kategori->id_kategori] = $cfGabung;
         }
 
-        return $hasil;
+        arsort($cfKategori);
+
+        $idKategoriTerpilih = array_key_first($cfKategori);
+        $nilaiAkhir = $cfKategori[$idKategoriTerpilih];
+
+        $hasil = DB::transaction(function () use ($request, $idKategoriTerpilih, $nilaiAkhir) {
+
+            $hasil = Hasil::create([
+                'id_kategori' => $idKategoriTerpilih,
+                'nilai_akhir' => $nilaiAkhir,
+                'tanggal'     => now(),
+            ]);
+
+            foreach ($request->jawaban as $idPertanyaan => $pilihan) {
+
+                $rule = Kebutuhan::where('id_pertanyaan', $idPertanyaan)
+                    ->where('id_kategori', $idKategoriTerpilih)
+                    ->first();
+
+                if (!$rule) continue;
+
+                Nilai::create([
+                    'id_pertanyaan' => $idPertanyaan,
+                    'id_kategori'   => $idKategoriTerpilih,
+                    'id_hasil'      => $hasil->id_hasil,
+                    'nilai'         => $this->mapPilihanKeCf($pilihan) * $rule->nilaicf,
+                ]);
+            }
+
+            return $hasil;
+        });
+
+        return redirect()->route('konsultasi.hasil', $hasil->id_hasil);
     }
 
-    protected function hitungCfLaptop(int $kategoriId): array
+    /* ================= HASIL ================= */
+    public function hasil($id)
     {
-        $aturan = AturanKategori::where('kategori_id', $kategoriId)->get();
-        $laptops = Laptop::all();
-        $skor = [];
+        $hasil = Hasil::with(['kategori', 'nilai.pertanyaan'])
+            ->findOrFail($id);
 
-        foreach ($laptops as $laptop) {
-            $cfList = [];
+        return view('konsultasi.hasil', compact('hasil'));
+    }
 
-            foreach ($aturan as $rule) {
-                $atribut = $rule->atribut;
-                $operator = $rule->operator;
-                $nilai = $rule->nilai;
-                $cfNilai = (float) $rule->cf_nilai;
+    /* ================= UTIL ================= */
+    protected function mapPilihanKeCf($p)
+    {
+        return match ($p) {
+            'sts' => 0.1,
+            'tt'  => 0.3,
+            'n'   => 0.5,
+            's'   => 0.7,
+            'ss'  => 0.9,
+            default => 0,
+        };
+    }
 
-                $aktual = $laptop->{$atribut} ?? null;
-
-                if ($aktual === null) {
-                    continue;
-                }
-
-                $cocok = false;
-
-                switch ($operator) {
-                    case '=':
-                        $cocok = ($aktual == $nilai);
-                        break;
-                    case '>=':
-                        $cocok = ((float) $aktual >= (float) $nilai);
-                        break;
-                    case '<=':
-                        $cocok = ((float) $aktual <= (float) $nilai);
-                        break;
-                    case 'contains':
-                        $cocok = str_contains(strtolower((string) $aktual), strtolower((string) $nilai));
-                        break;
-                }
-
-                if ($cocok) {
-                    $cfList[] = $cfNilai;
-                }
-            }
-
-            if (empty($cfList)) {
-                $skor[$laptop->id] = 0.0;
-                continue;
-            }
-
-            $cfGabung = array_shift($cfList);
-
-            foreach ($cfList as $c) {
-                $cfGabung = $this->gabungCf($cfGabung, $c);
-            }
-
-            $skor[$laptop->id] = $cfGabung;
-        }
-
-        return $skor;
+    protected function gabungCf($cf1, $cf2)
+    {
+        return $cf1 + $cf2 * (1 - $cf1);
     }
 }
