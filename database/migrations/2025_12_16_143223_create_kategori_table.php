@@ -8,21 +8,16 @@ return new class extends Migration {
     /**
      * Run the migrations.
      */
-    public function up(): void
+    public function up()
     {
-        Schema::create('pertanyaan', function (Blueprint $table) {
-            $table->id();
-            $table->text('teks');
+        Schema::create('kategori', function (Blueprint $table) {
+            $table->id('id_kategori');
+            $table->string('nama');
             $table->timestamps();
         });
-
     }
-
-    /**
-     * Reverse the migrations.
-     */
-    public function down(): void
+    public function down()
     {
-        Schema::dropIfExists('pertanyaan');
+        Schema::dropIfExists('kategori');
     }
 };
